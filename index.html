@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>НМТ-тренажер</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="#" id="logo">НМТ<span>·</span>тренажер</a>
+    <nav>
+      <button class="nav-btn" data-view="home">Предмети</button>
+      <button class="nav-btn" data-view="stats">Статистика</button>
+    </nav>
+  </header>
+
+  <main id="app"></main>
+
+  <footer class="foot">
+    Бали за шкалою 100–200 розраховано орієнтовно. Прогрес зберігається лише в цьому браузері.
+  </footer>
+
+  <!-- Банк питань: кожен предмет в окремому файлі -->
+  <script src="data/ukr.js"></script>
+  <script src="data/math.js"></script>
+  <script src="data/history.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
