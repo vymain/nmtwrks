@@ -133,7 +133,7 @@
   function scaled(earned, max) { return max ? 100 + Math.round(100 * earned / max) : 100; }
   function correctAnswerText(q) {
     switch (q.type) {
-      case 'single': return LETTERS[q.answer] + ' — ' + q.options[q.answer];
+      case 'single': return LETTERS[q.answer] + ' — ' + plain(q.options[q.answer]);
       case 'match': return q.answer.map((v, i) => (i + 1) + '–' + LETTERS[v]).join(', ');
       case 'order': return q.answer.map(i => LETTERS[i]).join(' → ');
       case 'multi': return q.answer.map(i => i + 1).join(', ');
@@ -177,7 +177,7 @@
               opts.onChange(next, true);
             }
           }
-        }, h('span', { class: 'letter' }, label), h('span', { class: 'opt-text' }, opt)));
+        }, h('span', { class: 'letter' }, label), h('span', { class: 'opt-text' }, rich(opt))));
       });
       wrap.append(list);
     }
@@ -189,12 +189,12 @@
 
       if (isMatch) {
         wrap.append(h('div', { class: 'match-lists' },
-          h('ol', { class: 'left-list' }, q.left.map(t => h('li', null, t))),
-          h('ul', { class: 'right-list' }, q.options.map((t, i) => h('li', null, h('b', null, LETTERS[i] + ' '), t)))
+          h('ol', { class: 'left-list' }, q.left.map(t => h('li', null, rich(t)))),
+          h('ul', { class: 'right-list' }, q.options.map((t, i) => h('li', null, h('b', null, LETTERS[i] + ' '), rich(t))))
         ));
       } else {
         wrap.append(h('p', { class: 'hint' }, 'Позначте, яка подія перша, друга, третя й четверта.'));
-        wrap.append(h('ul', { class: 'right-list' }, q.items.map((t, i) => h('li', null, h('b', null, LETTERS[i] + ' '), t))));
+        wrap.append(h('ul', { class: 'right-list' }, q.items.map((t, i) => h('li', null, h('b', null, LETTERS[i] + ' '), rich(t)))));
       }
 
       const table = h('table', { class: 'grid' });
@@ -244,13 +244,43 @@
 
   function renderContext(q) {
     if (!q.context) return null;
-    return h('blockquote', { class: 'q-context' }, q.context);
+    return h('blockquote', { class: 'q-context' }, rich(q.context));
   }
+  // Розмітка в текстах завдань: __підкреслено__, **жирним**, //курсивом//, \n — новий рядок
+  const MARK_RE = /((?<!_)__[^_\s](?:[^_]*?[^_\s])?__(?!_)|\*\*[^*]+?\*\*|\/\/[^\/]+?\/\/)/;
+  function rich(str) {
+    const frag = document.createDocumentFragment();
+    String(str).split('\n').forEach((line, li) => {
+      if (li) frag.append(h('br'));
+      line.split(MARK_RE).forEach((part, k) => {
+        if (!part) return;
+        if (k % 2 === 1) {
+          const inner = part.slice(2, -2);
+          const tag = part.startsWith('__') ? 'u' : part.startsWith('**') ? 'b' : 'i';
+          frag.append(h(tag, null, inner));
+        } else frag.append(part);
+      });
+    });
+    return frag;
+  }
+  function plain(str) {
+    return String(str).split('\n').join(' ').split(MARK_RE).map((part, k) => k % 2 === 1 ? part.slice(2, -2) : part).join('');
+  }
+
+  // Тексти для читання (кілька зображень сторінок)
+  function renderReading(q) {
+    if (!q.images || !q.images.length) return null;
+    return h('details', { class: 'reading', open: true },
+      h('summary', null, 'Тексти для читання'),
+      q.images.map(src => h('img', { src, alt: 'Текст для читання', loading: 'lazy', onclick: () => openLightbox(src) }))
+    );
+  }
+
   function renderImage(q) {
     if (!q.image) return null;
     return h('figure', { class: 'q-figure' },
       h('img', { src: q.image, alt: 'Ілюстрація до завдання', loading: 'lazy', onclick: () => openLightbox(q.image) }),
-      h('figcaption', null, q.caption ? q.caption : null, h('span', { class: 'zoom-hint' }, q.caption ? ' · ' : '', 'натисніть, щоб збільшити'))
+      h('figcaption', null, q.caption ? rich(q.caption) : null, h('span', { class: 'zoom-hint' }, q.caption ? ' · ' : '', 'натисніть, щоб збільшити'))
     );
   }
   function openLightbox(src) {
@@ -407,13 +437,14 @@
 
     const progressBar = h('div', { class: 'bar' }, h('div', { class: 'bar-fill', style: 'width:' + Math.round(100 * (s.idx + (checked ? 1 : 0)) / s.questions.length) + '%' }));
 
-    const card = h('section', { class: 'card q-card' },
+    const card = h('section', { class: 'card q-card', 'data-qid': q.id },
       h('div', { class: 'q-meta' },
         h('span', null, 'Завдання ' + (s.idx + 1) + ' з ' + s.questions.length),
         h('span', { class: 'topic' }, q.topic + ' · ' + maxPoints(q) + ' ' + pointsWord(maxPoints(q)))
       ),
+      renderReading(q),
       renderContext(q),
-      h('h2', { class: 'q-text' }, q.text),
+      h('h2', { class: 'q-text' }, rich(q.text)),
       renderImage(q),
       renderQuestionBody(q, a, { locked: !isExam && checked, reveal: !isExam && checked, onChange }),
       q.source ? h('div', { class: 'q-source' }, 'Джерело: ' + q.source + ' (© УЦОЯО)') : null,
@@ -511,7 +542,7 @@
           h('summary', null,
             h('span', { class: 'dot' }),
             h('span', { class: 'ri-num' }, (i + 1) + '.'),
-            h('span', { class: 'ri-text' }, x.q.text),
+            h('span', { class: 'ri-text' }, plain(x.q.text)),
             h('span', { class: 'ri-pts' }, x.got + '/' + x.max)
           ),
           h('div', { class: 'ri-body' },

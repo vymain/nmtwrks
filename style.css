@@ -228,3 +228,9 @@ main { max-width: 920px; margin: 0 auto; padding: 0 24px 40px; }
   z-index: 100; cursor: zoom-out; padding: 20px;
 }
 .lightbox img { max-width: 96vw; max-height: 94vh; background: #fff; border-radius: 6px; }
+
+/* ---------- Тексти для читання ---------- */
+.reading { margin: 0 0 18px; border: 1px solid var(--line); border-radius: 10px; background: #faf9f6; }
+.reading summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--muted); }
+.reading img { display: block; width: 100%; border-top: 1px solid var(--line); cursor: zoom-in; background: #fff; }
+.q-text u, .opt-text u, .q-context u, .right-list u, .left-list u { text-decoration-thickness: 2px; text-underline-offset: 3px; font-weight: 700; }
