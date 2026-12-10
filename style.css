@@ -234,3 +234,9 @@ main { max-width: 920px; margin: 0 auto; padding: 0 24px 40px; }
 .reading summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--muted); }
 .reading img { display: block; width: 100%; border-top: 1px solid var(--line); cursor: zoom-in; background: #fff; }
 .q-text u, .opt-text u, .q-context u, .right-list u, .left-list u { text-decoration-thickness: 2px; text-underline-offset: 3px; font-weight: 700; }
+
+/* ---------- Варіанти лише буквами (умова на рисунку) ---------- */
+.options.compact { display: flex; flex-wrap: wrap; gap: 10px; }
+.options.compact .option { padding: 8px; }
+.options.compact .option .letter { width: 44px; height: 44px; font-size: 20px; }
+.q-figure.full img { width: 100%; max-height: none; }

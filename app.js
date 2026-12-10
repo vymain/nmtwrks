@@ -94,7 +94,7 @@
   }
   function parseNum(s) {
     if (typeof s !== 'string') return null;
-    s = s.trim().replace(/\s/g, '').replace(',', '.').replace('−', '-');
+    s = s.trim().replace(/\s/g, '').replace(',', '.').replace(/[−–—]/, '-');
     if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
     return parseFloat(s);
   }
@@ -133,7 +133,7 @@
   function scaled(earned, max) { return max ? 100 + Math.round(100 * earned / max) : 100; }
   function correctAnswerText(q) {
     switch (q.type) {
-      case 'single': return LETTERS[q.answer] + ' — ' + plain(q.options[q.answer]);
+      case 'single': return q.compact ? LETTERS[q.answer] : LETTERS[q.answer] + ' — ' + plain(q.options[q.answer]);
       case 'match': return q.answer.map((v, i) => (i + 1) + '–' + LETTERS[v]).join(', ');
       case 'order': return q.answer.map(i => LETTERS[i]).join(' → ');
       case 'multi': return q.answer.map(i => i + 1).join(', ');
@@ -157,7 +157,7 @@
 
     if (q.type === 'single' || q.type === 'multi') {
       if (q.type === 'multi') wrap.append(h('p', { class: 'hint' }, 'Оберіть ' + q.answer.length + ' правильні відповіді.'));
-      const list = h('div', { class: 'options' });
+      const list = h('div', { class: 'options' + (q.compact ? ' compact' : '') });
       q.options.forEach((opt, i) => {
         const selected = q.type === 'single' ? a === i : (a || []).includes(i);
         const isRight = q.type === 'single' ? q.answer === i : q.answer.includes(i);
@@ -177,7 +177,7 @@
               opts.onChange(next, true);
             }
           }
-        }, h('span', { class: 'letter' }, label), h('span', { class: 'opt-text' }, rich(opt))));
+        }, h('span', { class: 'letter' }, label), q.compact ? null : h('span', { class: 'opt-text' }, rich(opt))));
       });
       wrap.append(list);
     }
@@ -187,7 +187,9 @@
       const rows = isMatch ? q.left : q.items.map((_, i) => (i + 1) + '-ша');
       const cols = isMatch ? q.options : q.items;
 
-      if (isMatch) {
+      if (isMatch && q.compact) {
+        wrap.append(h('p', { class: 'hint' }, 'Позначте відповідність у таблиці: рядки — цифри, стовпці — букви з рисунка.'));
+      } else if (isMatch) {
         wrap.append(h('div', { class: 'match-lists' },
           h('ol', { class: 'left-list' }, q.left.map(t => h('li', null, rich(t)))),
           h('ul', { class: 'right-list' }, q.options.map((t, i) => h('li', null, h('b', null, LETTERS[i] + ' '), rich(t))))
@@ -278,7 +280,7 @@
 
   function renderImage(q) {
     if (!q.image) return null;
-    return h('figure', { class: 'q-figure' },
+    return h('figure', { class: 'q-figure' + (q.compact ? ' full' : '') },
       h('img', { src: q.image, alt: 'Ілюстрація до завдання', loading: 'lazy', onclick: () => openLightbox(q.image) }),
       h('figcaption', null, q.caption ? rich(q.caption) : null, h('span', { class: 'zoom-hint' }, q.caption ? ' · ' : '', 'натисніть, щоб збільшити'))
     );
@@ -444,7 +446,7 @@
       ),
       renderReading(q),
       renderContext(q),
-      h('h2', { class: 'q-text' }, rich(q.text)),
+      q.compact ? null : h('h2', { class: 'q-text' }, rich(q.text)),
       renderImage(q),
       renderQuestionBody(q, a, { locked: !isExam && checked, reveal: !isExam && checked, onChange }),
       q.source ? h('div', { class: 'q-source' }, 'Джерело: ' + q.source + ' (© УЦОЯО)') : null,
