@@ -7,6 +7,15 @@
   const SEC_PER_QUESTION = 120;        // час на одне завдання в режимі іспиту
   const SUBJECT_ORDER = ['ukr', 'math', 'history'];
   const MODE_NAMES = { train: 'Тренування', exam: 'Іспит', review: 'Робота над помилками' };
+  const TRAIN_SIZE = 20;               // завдань в одному тренуванні
+  // Структура іспиту, наближена до НМТ: скільки завдань кожного типу брати з банку
+  const EXAM_PLAN = {
+    ukr: { single: 25, match: 5 },
+    math: { single: 15, match: 3, open: 4 },
+    history: { single: 20, match: 4, order: 3, multi: 3 }
+  };
+  const EXAM_TOTAL = { ukr: 30, math: 22, history: 30 };
+  const TYPE_ORDER = ['single', 'match', 'order', 'multi', 'open'];
 
   const SUBJECTS = {};
   SUBJECT_ORDER.forEach(id => { if (window.NMT && NMT.subjects[id]) SUBJECTS[id] = NMT.subjects[id]; });
@@ -16,7 +25,7 @@
   let timerId = null;
 
   /* ---------- Збереження прогресу ---------- */
-  function emptyProgress() { return { attempts: [], topics: {}, review: {} }; }
+  function emptyProgress() { return { attempts: [], topics: {}, review: {}, seen: {} }; }
   function loadProgress() {
     try {
       const p = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -233,6 +242,22 @@
     return wrap;
   }
 
+  function renderContext(q) {
+    if (!q.context) return null;
+    return h('blockquote', { class: 'q-context' }, q.context);
+  }
+  function renderImage(q) {
+    if (!q.image) return null;
+    return h('figure', { class: 'q-figure' },
+      h('img', { src: q.image, alt: 'Ілюстрація до завдання', loading: 'lazy', onclick: () => openLightbox(q.image) }),
+      h('figcaption', null, q.caption ? q.caption : null, h('span', { class: 'zoom-hint' }, q.caption ? ' · ' : '', 'натисніть, щоб збільшити'))
+    );
+  }
+  function openLightbox(src) {
+    const box = h('div', { class: 'lightbox', onclick: () => box.remove() }, h('img', { src }));
+    document.body.append(box);
+  }
+
   function renderFeedback(q, a) {
     const got = scoreQuestion(q, a), max = maxPoints(q);
     const status = got === max ? 'ok' : (got > 0 ? 'partial' : 'bad');
@@ -249,12 +274,12 @@
     const subj = SUBJECTS[subjectId];
     let questions;
     if (mode === 'exam') {
-      questions = subj.questions.slice(); // порядок як у справжньому тесті: спершу прості типи
+      questions = pickExam(subjectId);
     } else if (mode === 'review') {
       const ids = progress.review[subjectId] || [];
-      questions = shuffle(subj.questions.filter(q => ids.includes(q.id)));
+      questions = shuffle(subj.questions.filter(q => ids.includes(q.id))).slice(0, TRAIN_SIZE);
     } else {
-      questions = shuffle(subj.questions);
+      questions = pickTraining(subjectId);
     }
     if (!questions.length) return renderHome();
 
@@ -268,6 +293,30 @@
     };
     if (mode === 'exam') startTimer();
     renderQuiz();
+  }
+
+  // Тренування: спершу завдання, яких дитина ще не бачила
+  function pickTraining(subjectId) {
+    const all = SUBJECTS[subjectId].questions;
+    const seen = new Set(progress.seen[subjectId] || []);
+    const fresh = shuffle(all.filter(q => !seen.has(q.id)));
+    const old = shuffle(all.filter(q => seen.has(q.id)));
+    return fresh.concat(old).slice(0, TRAIN_SIZE);
+  }
+  // Іспит: випадкові завдання в пропорціях НМТ, упорядковані за типами
+  function pickExam(subjectId) {
+    const all = SUBJECTS[subjectId].questions;
+    const plan = EXAM_PLAN[subjectId] || {};
+    const total = Math.min(EXAM_TOTAL[subjectId] || all.length, all.length);
+    const picked = [];
+    TYPE_ORDER.forEach(t => {
+      shuffle(all.filter(q => q.type === t)).slice(0, plan[t] || 0).forEach(q => picked.push(q));
+    });
+    if (picked.length < total) {
+      const ids = new Set(picked.map(q => q.id));
+      shuffle(all.filter(q => !ids.has(q.id))).slice(0, total - picked.length).forEach(q => picked.push(q));
+    }
+    return picked.sort((x, y) => TYPE_ORDER.indexOf(x.type) - TYPE_ORDER.indexOf(y.type));
   }
 
   function startTimer() {
@@ -317,6 +366,10 @@
     const review = new Set(progress.review[subjId] || []);
     results.forEach(r => { if (r.got < r.max) review.add(r.q.id); else review.delete(r.q.id); });
     progress.review[subjId] = Array.from(review);
+    // які завдання вже траплялися
+    const seen = new Set(progress.seen[subjId] || []);
+    results.forEach(r => seen.add(r.q.id));
+    progress.seen[subjId] = Array.from(seen);
     // історія спроб
     progress.attempts.push({
       date: Date.now(), subject: subjId, mode: s.mode,
@@ -359,8 +412,11 @@
         h('span', null, 'Завдання ' + (s.idx + 1) + ' з ' + s.questions.length),
         h('span', { class: 'topic' }, q.topic + ' · ' + maxPoints(q) + ' ' + pointsWord(maxPoints(q)))
       ),
+      renderContext(q),
       h('h2', { class: 'q-text' }, q.text),
+      renderImage(q),
       renderQuestionBody(q, a, { locked: !isExam && checked, reveal: !isExam && checked, onChange }),
+      q.source ? h('div', { class: 'q-source' }, 'Джерело: ' + q.source + ' (© УЦОЯО)') : null,
       (!isExam && checked) ? renderFeedback(q, a) : null
     );
 
@@ -459,6 +515,8 @@
             h('span', { class: 'ri-pts' }, x.got + '/' + x.max)
           ),
           h('div', { class: 'ri-body' },
+            renderContext(x.q),
+            renderImage(x.q),
             renderQuestionBody(x.q, x.a, { locked: true, reveal: true, onChange: () => {} }),
             renderFeedback(x.q, x.a)
           )
@@ -487,10 +545,12 @@
     setNav('home');
     const cards = Object.values(SUBJECTS).map(subj => {
       const st = subjectStats(subj.id);
-      const examMin = Math.round(subj.questions.length * SEC_PER_QUESTION / 60);
+      const examCount = Math.min(EXAM_TOTAL[subj.id] || subj.questions.length, subj.questions.length);
+      const examMin = Math.round(examCount * SEC_PER_QUESTION / 60);
+      const seenCount = (progress.seen[subj.id] || []).filter(id => subj.questions.some(q => q.id === id)).length;
       return h('section', { class: 'card subject-card subj-' + subj.id },
         h('h2', null, subj.title),
-        h('div', { class: 'subj-meta' }, subj.questions.length + ' завдань у банку'),
+        h('div', { class: 'subj-meta' }, subj.questions.length + ' завдань у банку · уже траплялося ' + seenCount),
         h('ul', { class: 'subj-stats' },
           h('li', null, 'Спроб: ', h('b', null, String(st.count))),
           h('li', null, 'Остання: ', h('b', null, st.last ? st.last.scaled + ' (' + MODE_NAMES[st.last.mode].toLowerCase() + ')' : '—')),
@@ -498,9 +558,9 @@
         ),
         h('div', { class: 'subj-actions' },
           h('button', { class: 'btn primary', type: 'button', onclick: () => startSession(subj.id, 'train') }, 'Тренування',
-            h('small', null, 'з поясненнями одразу')),
+            h('small', null, TRAIN_SIZE + ' завдань, пояснення одразу')),
           h('button', { class: 'btn', type: 'button', onclick: () => startSession(subj.id, 'exam') }, 'Іспит',
-            h('small', null, 'таймер ' + examMin + ' хв')),
+            h('small', null, examCount + ' завдань, ' + examMin + ' хв')),
           h('button', { class: 'btn', type: 'button', disabled: !st.review, onclick: () => startSession(subj.id, 'review') },
             'Помилки' + (st.review ? ' (' + st.review + ')' : ''),
             h('small', null, st.review ? 'повторити' : 'поки немає'))

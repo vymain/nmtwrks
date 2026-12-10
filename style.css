@@ -209,3 +209,22 @@ main { max-width: 920px; margin: 0 auto; padding: 0 24px 40px; }
   .quiz-head { grid-template-columns: 1fr auto; }
   .quiz-head .quiz-title { display: none; }
 }
+
+/* ---------- Документ, ілюстрації, джерело ---------- */
+.q-context {
+  margin: 0 0 16px; padding: 12px 16px; background: #f7f5ef; border-left: 4px solid #c9c3b4;
+  border-radius: 0 10px 10px 0; font-style: italic; color: #374151; font-size: 16px;
+}
+.q-figure { margin: 0 0 18px; }
+.q-figure img {
+  max-width: 100%; max-height: 520px; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; display: block;
+  background: #fff;
+}
+.q-figure figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; font-style: italic; }
+.zoom-hint { font-style: normal; font-size: 12px; }
+.q-source { margin-top: 14px; font-size: 12px; color: var(--muted); }
+.lightbox {
+  position: fixed; inset: 0; background: rgba(15, 18, 25, .85); display: grid; place-items: center;
+  z-index: 100; cursor: zoom-out; padding: 20px;
+}
+.lightbox img { max-width: 96vw; max-height: 94vh; background: #fff; border-radius: 6px; }
