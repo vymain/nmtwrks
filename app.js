@@ -4,18 +4,24 @@
   /* ---------- Налаштування ---------- */
   const LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Є', 'Ж'];
   const STORE_KEY = 'nmt-progress-v1';
-  const SEC_PER_QUESTION = 120;        // час на одне завдання в режимі іспиту
-  const SUBJECT_ORDER = ['ukr', 'math', 'history'];
+  const SEC_PER_QUESTION = 120;        // запасний варіант, якщо предмет без структури НМТ
+  const EXAM_MINUTES = 60;             // на НМТ на кожен предмет — 60 хвилин
+  function examSeconds(subjectId, count) {
+    const full = EXAM_TOTAL[subjectId];
+    return full ? Math.round(EXAM_MINUTES * 60 * Math.min(1, count / full)) : count * SEC_PER_QUESTION;
+  }
+  const SUBJECT_ORDER = ['ukr', 'math', 'history', 'biology'];
   const MODE_NAMES = { train: 'Тренування', exam: 'Іспит', review: 'Робота над помилками' };
   const TRAIN_SIZE = 20;               // завдань в одному тренуванні
   // Структура іспиту, наближена до НМТ: скільки завдань кожного типу брати з банку
   const EXAM_PLAN = {
     ukr: { single: 25, match: 5 },
     math: { single: 15, match: 3, open: 4 },
-    history: { single: 20, match: 4, order: 3, multi: 3 }
+    history: { single: 20, match: 4, order: 3, multi: 3 },
+    biology: { single: 24, match: 4, groups: 2 }
   };
-  const EXAM_TOTAL = { ukr: 30, math: 22, history: 30 };
-  const TYPE_ORDER = ['single', 'match', 'order', 'multi', 'open'];
+  const EXAM_TOTAL = { ukr: 30, math: 22, history: 30, biology: 30 };
+  const TYPE_ORDER = ['single', 'match', 'order', 'multi', 'groups', 'open'];
 
   const SUBJECTS = {};
   SUBJECT_ORDER.forEach(id => { if (window.NMT && NMT.subjects[id]) SUBJECTS[id] = NMT.subjects[id]; });
@@ -88,6 +94,7 @@
       case 'match': return q.left.length;
       case 'order': return 3;
       case 'multi': return q.answer.length;
+      case 'groups': return q.groups.length;
       case 'open': return 2;
       default: return 1;
     }
@@ -109,6 +116,7 @@
         return c === q.answer.length ? 3 : (c >= 2 ? 1 : 0);
       }
       case 'multi': return a.filter(x => q.answer.includes(x)).length;
+      case 'groups': return q.answer.reduce((s, v, i) => s + (a[i] === v ? 1 : 0), 0);
       case 'open': {
         const n = parseNum(a);
         return n !== null && Math.abs(n - q.answer) < 1e-9 ? 2 : 0;
@@ -120,6 +128,7 @@
     if (a == null) return false;
     if (q.type === 'match' || q.type === 'order') return a.every(x => x != null);
     if (q.type === 'multi') return a.length === q.answer.length;
+    if (q.type === 'groups') return a.every(x => x != null);
     if (q.type === 'open') return parseNum(a) !== null;
     return true;
   }
@@ -127,6 +136,7 @@
     if (a == null) return false;
     if (q.type === 'match' || q.type === 'order') return a.some(x => x != null);
     if (q.type === 'multi') return a.length > 0;
+    if (q.type === 'groups') return a.some(x => x != null);
     if (q.type === 'open') return a.trim() !== '';
     return true;
   }
@@ -137,6 +147,7 @@
       case 'match': return q.answer.map((v, i) => (i + 1) + '–' + LETTERS[v]).join(', ');
       case 'order': return q.answer.map(i => LETTERS[i]).join(' → ');
       case 'multi': return q.answer.map(i => i + 1).join(', ');
+      case 'groups': return q.answer.map((v, g) => (g + 1) + ') ' + q.groups[g].options[v]).join('; ');
       case 'open': return fmtNum(q.answer);
     }
     return '';
@@ -145,6 +156,7 @@
     if (q.type === 'match') return q.left.map(() => null);
     if (q.type === 'order') return q.items.map(() => null);
     if (q.type === 'multi') return [];
+    if (q.type === 'groups') return q.groups.map(() => null);
     if (q.type === 'open') return '';
     return null;
   }
@@ -223,6 +235,32 @@
         table.append(tr);
       });
       wrap.append(table);
+    }
+
+    if (q.type === 'groups') {
+      wrap.append(h('p', { class: 'hint' }, 'У кожній групі оберіть одну відповідь.'));
+      const cols = h('div', { class: 'groups' });
+      q.groups.forEach((g, gi) => {
+        const col = h('div', { class: 'group' }, h('div', { class: 'group-title' }, (gi + 1) + '. ' + g.title));
+        g.options.forEach((opt, i) => {
+          const selected = a && a[gi] === i;
+          const isRight = q.answer[gi] === i;
+          let cls = 'option';
+          if (selected) cls += ' selected';
+          if (reveal && isRight) cls += ' correct';
+          if (reveal && selected && !isRight) cls += ' wrong';
+          col.append(h('button', {
+            class: cls, type: 'button', disabled: locked,
+            onclick: () => {
+              const next = (a || emptyAnswer(q)).slice();
+              next[gi] = next[gi] === i ? null : i;
+              opts.onChange(next, true);
+            }
+          }, h('span', { class: 'letter' }, String(i + 1)), h('span', { class: 'opt-text' }, rich(opt))));
+        });
+        cols.append(col);
+      });
+      wrap.append(cols);
     }
 
     if (q.type === 'open') {
@@ -321,7 +359,7 @@
       checked: questions.map(() => false),
       idx: 0,
       startedAt: Date.now(),
-      deadline: mode === 'exam' ? Date.now() + questions.length * SEC_PER_QUESTION * 1000 : null
+      deadline: mode === 'exam' ? Date.now() + examSeconds(subjectId, questions.length) * 1000 : null
     };
     if (mode === 'exam') startTimer();
     renderQuiz();
@@ -579,7 +617,7 @@
     const cards = Object.values(SUBJECTS).map(subj => {
       const st = subjectStats(subj.id);
       const examCount = Math.min(EXAM_TOTAL[subj.id] || subj.questions.length, subj.questions.length);
-      const examMin = Math.round(examCount * SEC_PER_QUESTION / 60);
+      const examMin = Math.round(examSeconds(subj.id, examCount) / 60);
       const seenCount = (progress.seen[subj.id] || []).filter(id => subj.questions.some(q => q.id === id)).length;
       return h('section', { class: 'card subject-card subj-' + subj.id },
         h('h2', null, subj.title),
